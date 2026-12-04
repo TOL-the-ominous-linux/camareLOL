@@ -97,6 +97,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
             Screen::Storage => draw_storage(f, app, body),
             Screen::DiskMode => draw_disk_mode(f, app, body),
             Screen::Layout => draw_layout(f, app, body),
+            Screen::ManualPartition => draw_manual_partition(f, app, body),
             Screen::Encryption => draw_encryption(f, app, body),
             Screen::Accounts => draw_accounts(f, app, body),
             Screen::Desktop => draw_desktop(f, app, body),
@@ -988,6 +989,62 @@ fn draw_packages(f: &mut Frame, app: &App, area: Rect) {
         )),
     );
     f.render_widget(builder, chunks[3]);
+}
+
+fn draw_manual_partition(f: &mut Frame, app: &App, area: Rect) {
+    let mut lines: Vec<Line> = Vec::new();
+    if let Some(plan) = &app.plan {
+        lines.push(Line::from(format!(
+            " Disk: {}  Table: {}  Risk: {}",
+            plan.disk_path,
+            plan.table_type,
+            plan.disk_risk.as_str()
+        )));
+        lines.push(Line::from(""));
+        lines.push(Line::from(vec![Span::styled(
+            " Manual partition editor — partitions (not persisted until review)",
+            Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+        )]));
+        lines.push(Line::from(format!(
+            " {:<24} {:<8} {:<10} {:<12} {}",
+            "PURPOSE", "FS", "SIZE", "MOUNTPOINT", "ACTION"
+        )));
+        for (i, p) in plan.partitions.iter().enumerate() {
+            let selected = i == app.manual_partition_index.min(plan.partitions.len().saturating_sub(1));
+            let prefix = if selected { "▸" } else { " " };
+            let line = Line::from(format!(
+                "{} {:<24} {:<8} {:<10} {:<12} {}",
+                prefix,
+                p.purpose.as_str(),
+                p.filesystem.as_ref().map(|f| f.as_str()).unwrap_or("—"),
+                p.size.display(),
+                p.mount_point.clone().unwrap_or_else(|| "—".into()),
+                if p.format { "format" } else { "keep" }
+            ));
+            let line = if selected {
+                line.style(selected_row())
+            } else {
+                line
+            };
+            lines.push(line);
+        }
+        lines.push(Line::from(""));
+        lines.push(Line::from(app.tr(
+            " ↑↓ chọn · Space bật/tắt format · Enter kiểm & sang kế hoạch · Esc quay lại",
+            " ↑↓ select · Space toggle format · Enter validate & continue · Esc back",
+            " ↑↓ 选择 · Space 切换格式化 · Enter 验证并继续 · Esc 返回",
+        )));
+    } else {
+        lines.push(Line::from(" No plan yet — open the layout step first."));
+    }
+    let p = Paragraph::new(lines)
+        .block(screen_block(app.tr(
+            "Sửa phân vùng thủ công",
+            "Manual partition editor",
+            "手动分区编辑器",
+        )))
+        .wrap(Wrap { trim: false });
+    f.render_widget(p, area);
 }
 
 fn draw_review(f: &mut Frame, app: &mut App, area: Rect) {

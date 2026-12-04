@@ -230,6 +230,47 @@ impl App {
                 }
                 _ => {}
             },
+            Screen::ManualPartition => match key.code {
+                KeyCode::Up => {
+                    self.manual_partition_index = self.manual_partition_index.saturating_sub(1);
+                }
+                KeyCode::Down => {
+                    if let Some(plan) = &self.plan {
+                        if self.manual_partition_index + 1 < plan.partitions.len() {
+                            self.manual_partition_index += 1;
+                        }
+                    }
+                }
+                KeyCode::Char(' ') => {
+                    if let Some(plan) = &mut self.plan {
+                        if let Some(p) = plan.partitions.get_mut(self.manual_partition_index) {
+                            p.format = !p.format;
+                        }
+                    }
+                }
+                KeyCode::Enter => {
+                    if let Some(plan) = self.plan.clone() {
+                        match self.core.validate_plan(&plan) {
+                            Ok(()) => {
+                                self.message = Some(self.tr(
+                                    "Kế hoạch phân vùng hợp lệ.",
+                                    "Partition plan is valid.",
+                                    "分区方案有效。",
+                                ));
+                                self.go_next();
+                            }
+                            Err(e) => {
+                                self.message = Some(self.tr_owned(
+                                    format!("Kế hoạch không hợp lệ: {e}"),
+                                    format!("Invalid plan: {e}"),
+                                    format!("方案无效：{e}"),
+                                ));
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            },
             Screen::Encryption => match key.code {
                 KeyCode::Up => self.luks_row = self.luks_row.saturating_sub(1),
                 KeyCode::Down => {
@@ -1103,8 +1144,8 @@ mod tests {
         app.handle_key(KeyEvent::from(KeyCode::Enter));
         assert_eq!(
             app.screen,
-            Screen::Filesystem,
-            "Enter must leave the layout step"
+            Screen::ManualPartition,
+            "Enter must leave the layout step for the manual partition editor"
         );
 
         app.screen = Screen::Packages;

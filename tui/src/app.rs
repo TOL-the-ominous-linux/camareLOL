@@ -41,6 +41,7 @@ pub enum Screen {
     Storage,
     DiskMode,
     Layout,
+    ManualPartition,
     Filesystem,
     Encryption,
     Accounts,
@@ -56,7 +57,7 @@ pub enum Screen {
 }
 
 impl Screen {
-    pub const ORDER: [Screen; 17] = [
+    pub const ORDER: [Screen; 18] = [
         Screen::Welcome,
         Screen::Language,
         Screen::Keyboard,
@@ -64,6 +65,7 @@ impl Screen {
         Screen::Storage,
         Screen::DiskMode,
         Screen::Layout,
+        Screen::ManualPartition,
         Screen::Filesystem,
         Screen::Encryption,
         Screen::Accounts,
@@ -85,6 +87,7 @@ impl Screen {
             Screen::Storage => "Storage devices",
             Screen::DiskMode => "How should this disk be used?",
             Screen::Layout => "Partition layout",
+            Screen::ManualPartition => "Manual partition editor",
             Screen::Filesystem => "Filesystem",
             Screen::Encryption => "Disk encryption",
             Screen::Accounts => "Hostname and accounts",
@@ -160,6 +163,7 @@ pub struct App {
     pub layout_index: usize,
     pub services_cached_index: usize,
     pub package_index: usize,
+    pub manual_partition_index: usize,
     pub services: ServiceSelection,
     pub custom_packages: Vec<String>,
     pub custom_package_input: String,
@@ -278,6 +282,7 @@ impl App {
             layout_index: 0,
             services_cached_index: 0,
             package_index: 0,
+            manual_partition_index: 0,
             services: ServiceSelection::default(),
             custom_packages: Vec::new(),
             custom_package_input: String::new(),
