@@ -1029,10 +1029,17 @@ fn draw_manual_partition(f: &mut Frame, app: &App, area: Rect) {
             lines.push(line);
         }
         lines.push(Line::from(""));
+        if app.manual_editing_mountpoint {
+            lines.push(Line::from(vec![
+                Span::styled(" Mountpoint: ", Style::default().fg(WARN)),
+                Span::styled(app.manual_mountpoint_input.clone(), Style::default().fg(Color::Black).bg(Color::White)),
+                Span::raw("  (Enter set, Esc cancel)"),
+            ]));
+        }
         lines.push(Line::from(app.tr(
-            " ↑↓ chọn · Space bật/tắt format · Enter kiểm & sang kế hoạch · Esc quay lại",
-            " ↑↓ select · Space toggle format · Enter validate & continue · Esc back",
-            " ↑↓ 选择 · Space 切换格式化 · Enter 验证并继续 · Esc 返回",
+            " ↑↓ chọn · Space format · f fs · p purpose · m mountpoint · +/- size · [/] start · n thêm · x xoá · Enter kiểm",
+            " ↑↓ select · Space format · f fs · p purpose · m mountpoint · +/- size · [/] start · n add · x remove · Enter validate",
+            " ↑↓ 选择 · Space 格式化 · f fs · p 用途 · m 挂载点 · +/- 大小 · [/] 起点 · n 添加 · x 删除 · Enter 验证",
         )));
     } else {
         lines.push(Line::from(" No plan yet — open the layout step first."));
