@@ -907,17 +907,15 @@ fn draw_packages(f: &mut Frame, app: &App, area: Rect) {
                 Style::default().fg(WARN),
             ))));
         }
-        if helper.is_none() {
-            items.push(ListItem::new(Line::from(Span::styled(
+        match helper {
+            None => items.push(ListItem::new(Line::from(Span::styled(
                 "   · no AUR helper found; manual makepkg fallback will be used",
                 Style::default().fg(Color::DarkGray),
-            ))));
-        } else {
-            let name = helper.unwrap().as_str();
-            items.push(ListItem::new(Line::from(Span::styled(
-                format!("   · AUR helper: {name}"),
+            )))),
+            Some(h) => items.push(ListItem::new(Line::from(Span::styled(
+                format!("   · AUR helper: {}", h.as_str()),
                 Style::default().fg(GOOD),
-            ))));
+            )))),
         }
     }
     for entry in &rows {
@@ -1010,7 +1008,10 @@ fn draw_manual_partition(f: &mut Frame, app: &App, area: Rect) {
             "PURPOSE", "FS", "SIZE", "MOUNTPOINT", "ACTION"
         )));
         for (i, p) in plan.partitions.iter().enumerate() {
-            let selected = i == app.manual_partition_index.min(plan.partitions.len().saturating_sub(1));
+            let selected = i
+                == app
+                    .manual_partition_index
+                    .min(plan.partitions.len().saturating_sub(1));
             let prefix = if selected { "▸" } else { " " };
             let line = Line::from(format!(
                 "{} {:<24} {:<8} {:<10} {:<12} {}",
@@ -1032,7 +1033,10 @@ fn draw_manual_partition(f: &mut Frame, app: &App, area: Rect) {
         if app.manual_editing_mountpoint {
             lines.push(Line::from(vec![
                 Span::styled(" Mountpoint: ", Style::default().fg(WARN)),
-                Span::styled(app.manual_mountpoint_input.clone(), Style::default().fg(Color::Black).bg(Color::White)),
+                Span::styled(
+                    app.manual_mountpoint_input.clone(),
+                    Style::default().fg(Color::Black).bg(Color::White),
+                ),
                 Span::raw("  (Enter set, Esc cancel)"),
             ]));
         }

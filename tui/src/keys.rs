@@ -11,9 +11,9 @@ use camarelol_core::error::{CamarelolError, ErrorCode};
 use camarelol_core::install::execute::RealSystemRunner;
 use camarelol_core::install::{run_install, Outcome, PhaseState, ProgressEvent, ProgressSink};
 use camarelol_core::safety::{required_phrase, Operation};
-use camarelol_core::storage::RiskLevel;
-use camarelol_core::storage::Filesystem;
 use camarelol_core::storage::layout::{PartitionPurpose, PartitionSpec, SizeSpec};
+use camarelol_core::storage::Filesystem;
+use camarelol_core::storage::RiskLevel;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 /// A sink that streams events into the App so the UI can render them.
@@ -241,12 +241,20 @@ impl App {
                 if self.manual_editing_mountpoint {
                     match key.code {
                         KeyCode::Char(c) => self.manual_mountpoint_input.push(c),
-                        KeyCode::Backspace => { self.manual_mountpoint_input.pop(); }
+                        KeyCode::Backspace => {
+                            self.manual_mountpoint_input.pop();
+                        }
                         KeyCode::Enter => {
                             if let Some(plan) = &mut self.plan {
-                                if let Some(p) = plan.partitions.get_mut(self.manual_partition_index) {
+                                if let Some(p) =
+                                    plan.partitions.get_mut(self.manual_partition_index)
+                                {
                                     let mp = self.manual_mountpoint_input.trim();
-                                    p.mount_point = if mp.is_empty() { None } else { Some(mp.to_string()) };
+                                    p.mount_point = if mp.is_empty() {
+                                        None
+                                    } else {
+                                        Some(mp.to_string())
+                                    };
                                 }
                             }
                             self.manual_editing_mountpoint = false;
@@ -256,7 +264,9 @@ impl App {
                     return;
                 }
                 match key.code {
-                    KeyCode::Up => self.manual_partition_index = self.manual_partition_index.saturating_sub(1),
+                    KeyCode::Up => {
+                        self.manual_partition_index = self.manual_partition_index.saturating_sub(1)
+                    }
                     KeyCode::Down => {
                         if let Some(plan) = &self.plan {
                             if self.manual_partition_index + 1 < plan.partitions.len() {
@@ -309,7 +319,8 @@ impl App {
                     KeyCode::Char('m') => {
                         if let Some(plan) = &self.plan {
                             if let Some(p) = plan.partitions.get(self.manual_partition_index) {
-                                self.manual_mountpoint_input = p.mount_point.clone().unwrap_or_default();
+                                self.manual_mountpoint_input =
+                                    p.mount_point.clone().unwrap_or_default();
                             }
                         }
                         self.manual_editing_mountpoint = true;
@@ -319,7 +330,7 @@ impl App {
                         if let Some(plan) = &mut self.plan {
                             if let Some(p) = plan.partitions.get_mut(self.manual_partition_index) {
                                 if let SizeSpec::Bytes(b) = p.size {
-                                    p.size = SizeSpec::Bytes(b.saturating_add(1024*1024));
+                                    p.size = SizeSpec::Bytes(b.saturating_add(1024 * 1024));
                                 }
                             }
                         }
@@ -328,7 +339,9 @@ impl App {
                         if let Some(plan) = &mut self.plan {
                             if let Some(p) = plan.partitions.get_mut(self.manual_partition_index) {
                                 if let SizeSpec::Bytes(b) = p.size {
-                                    p.size = SizeSpec::Bytes(b.saturating_sub(1024*1024).max(1024*1024));
+                                    p.size = SizeSpec::Bytes(
+                                        b.saturating_sub(1024 * 1024).max(1024 * 1024),
+                                    );
                                 }
                             }
                         }
@@ -370,10 +383,12 @@ impl App {
                     KeyCode::Char('x') => {
                         if let Some(plan) = &mut self.plan {
                             if !plan.partitions.is_empty() {
-                                let idx = self.manual_partition_index.min(plan.partitions.len()-1);
+                                let idx =
+                                    self.manual_partition_index.min(plan.partitions.len() - 1);
                                 plan.partitions.remove(idx);
                                 if self.manual_partition_index >= plan.partitions.len() {
-                                    self.manual_partition_index = plan.partitions.len().saturating_sub(1);
+                                    self.manual_partition_index =
+                                        plan.partitions.len().saturating_sub(1);
                                 }
                             }
                         }
@@ -401,7 +416,7 @@ impl App {
                     }
                     _ => {}
                 }
-            },
+            }
             Screen::Encryption => match key.code {
                 KeyCode::Up => self.luks_row = self.luks_row.saturating_sub(1),
                 KeyCode::Down => {
