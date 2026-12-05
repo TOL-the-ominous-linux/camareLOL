@@ -6,9 +6,12 @@
 
 哪些已经构建，哪些还没有，以及——在没有的地方——为什么。
 
-**当前版本：** `1.0.4`，第四个 beta（2026 年 10 月 28 日）。它修复了存储探测中
-virtio 磁盘被标记为 `SATA HDD` 的问题——仅影响显示，并附有回归测试；规划阶段
-从不读取该字段。`1.0.2` 让 `--self-test` 在不支持的主机上报告 `SKIP`、退出码 2，
+**当前版本：** `1.0.5`，第五个 beta（2026 年 12 月 5 日）。它在 VM 中证明了
+LUKS2 根加密与 btrfs 子卷布局，新增手动分区编辑器、AUR 预检、
+`--plan-only`/`--plan-file`/`--validate-plan`、`--postcheck` 与
+`--aur-preflight` 的 JSON 输出，并将 ratatui 升级到 0.30 使 `cargo audit`
+无警告。`1.0.4` 修复了存储探测中 virtio 磁盘被标记为 `SATA HDD` 的问题——
+仅影响显示，并附有回归测试；规划阶段从不读取该字段。`1.0.2` 让 `--self-test` 在不支持的主机上报告 `SKIP`、退出码 2，
 而不是 FAIL；`1.0.1` 将 zram/ram/nbd/md/loop 从磁盘探测中过滤掉。`1.0.0` 是
 首个 beta：0.1.22 的安装器代码加上路线图审计与文档更新。在某个 beta 被提升
 之前，npm 的 `latest` 标签仍指向 0.1.22。
@@ -114,7 +117,7 @@ virtio 磁盘被标记为 `SATA HDD` 的问题——仅影响显示，并附有�
 - [x] npm 包 `@wenker-ai/camarelo` — 每次打包都从 GitHub release 下载
       恰好是 `package.json` 那个版本的 binary，对照 `SHA256SUMS` 校验，
       要求 `--version` 一致，跑包的测试，然后才打包；publish 是单独的、
-      显式的一步。1.0.0 是首个 beta，1.0.4 是当前 beta，全部都在
+      显式的一步。1.0.0 是首个 beta，1.0.5 是当前 beta，全部都在
       `beta` dist-tag 下；`latest` 仍为 0.1.22，直到提升为止。
 
 ## Stage 6 — 与已有系统共存的双系统

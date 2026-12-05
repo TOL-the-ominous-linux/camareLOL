@@ -5,9 +5,13 @@
 
 Những gì đã làm, những gì chưa, và — ở chỗ chưa — vì sao.
 
-**Bản hiện tại:** `1.0.4`, beta thứ tư (28/10/2026). Bản này sửa việc disk
-virtio bị gán nhãn `SATA HDD` trong khảo sát lưu trữ — chỉ là hiển thị, kèm test
-hồi quy; phần lập kế hoạch không đọc trường đó. `1.0.2` khiến `--self-test` báo
+**Bản hiện tại:** `1.0.5`, beta thứ năm (05/12/2026). Bản này chứng minh
+mã hoá gốc LUKS2 và bố cục subvolume btrfs bằng VM, thêm trình sửa phân vùng thủ
+công, AUR preflight, `--plan-only`/`--plan-file`/`--validate-plan`, đầu ra JSON
+cho `--postcheck` và `--aur-preflight`, và nâng ratatui lên 0.30 để `cargo
+audit` sạch. `1.0.4` sửa việc disk virtio bị gán nhãn `SATA HDD` trong khảo sát
+lưu trữ — chỉ là hiển thị, kèm test hồi quy; phần lập kế hoạch không đọc trường
+đó. `1.0.2` khiến `--self-test` báo
 `SKIP`, exit 2, trên máy không hỗ trợ thay vì FAIL; `1.0.1` lọc
 zram/ram/nbd/md/loop khỏi bước dò đĩa. `1.0.0` là beta đầu tiên: mã cài đặt
 0.1.22 cùng đợt rà soát roadmap và cập nhật tài liệu. Thẻ npm `latest` vẫn là
@@ -96,7 +100,7 @@ filesystem, và thứ tự mount root-trước-ESP.
 
 ## Stage 3 — Lưu trữ nâng cao (chưa phát hành)
 
-Đã làm trong working tree sau `1.0.4`; chưa nằm trong bản phát hành nào.
+Đã phát hành trong `1.0.5`.
 
 - [x] Mã hoá phân vùng gốc bằng LUKS2 — **đã chứng minh bằng VM**: pha
       format/mount đặt container LUKS2 lên phân vùng gốc, format và mount qua
@@ -164,7 +168,7 @@ filesystem, và thứ tự mount root-trước-ESP.
 - [x] Gói npm `@wenker-ai/camarelo` — mỗi lần pack tải binary từ GitHub Release
       đúng phiên bản trong `package.json`, đối chiếu `SHA256SUMS`, bắt
       `--version` phải khớp, chạy test gói rồi mới pack; publish là một bước
-      riêng, tường minh. 1.0.0 là beta đầu tiên và 1.0.4 là bản hiện tại, tất
+      riêng, tường minh. 1.0.0 là beta đầu tiên và 1.0.5 là bản hiện tại, tất
       cả đều dưới dist-tag `beta`; `latest` vẫn là 0.1.22 cho tới khi thăng
       cấp.
 

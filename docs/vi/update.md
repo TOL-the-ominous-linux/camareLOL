@@ -35,12 +35,12 @@ dòng lệnh một dòng ở trên; nó tự lấy bản **ổn định** mới 
 $ curl -fsSL https://raw.githubusercontent.com/TOL-the-ominous-linux/camareLOL/main/scripts/camarelol.sh | bash
 ```
 
-Bản 1.0.4 là beta hiện tại; 1.0.0 là bản beta đầu tiên. Bản 1.0.4 phát hành
+Bản 1.0.5 là beta hiện tại; 1.0.0 là bản beta đầu tiên. Bản 1.0.5 phát hành
 dưới dạng GitHub pre-release. Ghim tag hoặc chọn kênh beta:
 
 ```console
 $ curl -fsSL https://raw.githubusercontent.com/TOL-the-ominous-linux/camareLOL/main/scripts/camarelol.sh \
-    | CAMARELOL_VERSION=v1.0.4 bash
+    | CAMARELOL_VERSION=v1.0.5 bash
 ```
 
 ```console
@@ -57,9 +57,9 @@ binary:
 ```console
 $ sudo pacman -S wget                 # nếu máy chưa có
 $ sudo wget -O /usr/local/bin/camarelol \
-    https://github.com/TOL-the-ominous-linux/camareLOL/releases/download/v1.0.4/camarelol
+    https://github.com/TOL-the-ominous-linux/camareLOL/releases/download/v1.0.5/camarelol
 $ sudo wget -O /tmp/SHA256SUMS \
-    https://github.com/TOL-the-ominous-linux/camareLOL/releases/download/v1.0.4/SHA256SUMS
+    https://github.com/TOL-the-ominous-linux/camareLOL/releases/download/v1.0.5/SHA256SUMS
 $ cd /usr/local/bin && grep ' camarelol$' /tmp/SHA256SUMS | sha256sum -c -
 $ sudo chmod +x /usr/local/bin/camarelol
 $ camarelol --version                  # xem mình đang có bản nào

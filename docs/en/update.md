@@ -4,7 +4,7 @@
 
 camareLOL does not update itself.
 
-The current release is **1.0.4**, the fourth beta; **1.0.0** was the first.
+The current release is **1.0.5**, the fifth beta; **1.0.0** was the first.
 It is published as a GitHub pre-release and under the npm `beta` dist-tag;
 `latest` remains 0.1.22 until the beta is promoted. The install commands below
 show both channels.
@@ -41,11 +41,11 @@ the one-liner; it resolves the newest **stable** release and verifies it:
 $ curl -fsSL https://raw.githubusercontent.com/TOL-the-ominous-linux/camareLOL/main/scripts/camarelol.sh | bash
 ```
 
-For the 1.0.4 beta, pin the tag or use the beta channel:
+For the 1.0.5 beta, pin the tag or use the beta channel:
 
 ```console
 $ curl -fsSL https://raw.githubusercontent.com/TOL-the-ominous-linux/camareLOL/main/scripts/camarelol.sh \
-    | CAMARELOL_VERSION=v1.0.4 bash
+    | CAMARELOL_VERSION=v1.0.5 bash
 ```
 
 ```console
@@ -62,9 +62,9 @@ against the release checksums, and replace the binary:
 ```console
 $ sudo pacman -S wget                 # if you do not have it
 $ sudo wget -O /usr/local/bin/camarelol \
-    https://github.com/TOL-the-ominous-linux/camareLOL/releases/download/v1.0.4/camarelol
+    https://github.com/TOL-the-ominous-linux/camareLOL/releases/download/v1.0.5/camarelol
 $ sudo wget -O /tmp/SHA256SUMS \
-    https://github.com/TOL-the-ominous-linux/camareLOL/releases/download/v1.0.4/SHA256SUMS
+    https://github.com/TOL-the-ominous-linux/camareLOL/releases/download/v1.0.5/SHA256SUMS
 $ cd /usr/local/bin && grep ' camarelol$' /tmp/SHA256SUMS | sha256sum -c -
 $ sudo chmod +x /usr/local/bin/camarelol
 $ camarelol --version                  # check what you now have
@@ -114,7 +114,7 @@ Requires `node` and `npm`:
 ```console
 $ sudo pacman -S --needed nodejs npm curl
 $ npm install -g @wenker-ai/camarelo          # stable latest: 0.1.22
-$ npm install -g @wenker-ai/camarelo@beta     # 1.0.4 beta
+$ npm install -g @wenker-ai/camarelo@beta     # 1.0.5 beta
 ```
 
 The npm wrapper asks to connect Wi-Fi before running the installer — including
