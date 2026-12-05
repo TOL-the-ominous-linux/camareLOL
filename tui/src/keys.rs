@@ -11,6 +11,8 @@ use camarelol_core::error::{CamarelolError, ErrorCode};
 use camarelol_core::install::execute::RealSystemRunner;
 use camarelol_core::install::{run_install, Outcome, PhaseState, ProgressEvent, ProgressSink};
 use camarelol_core::safety::{required_phrase, Operation};
+use camarelol_core::storage::layout::{PartitionPurpose, PartitionSpec, SizeSpec};
+use camarelol_core::storage::Filesystem;
 use camarelol_core::storage::RiskLevel;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
@@ -71,6 +73,10 @@ impl App {
             // globally because several screens used to drop it, which made
             // them one-way ratchets even though the footer offered a way back.
             KeyCode::Esc if self.can_go_back() => {
+                if self.screen == Screen::ManualPartition && self.manual_editing_mountpoint {
+                    self.manual_editing_mountpoint = false;
+                    return;
+                }
                 self.go_back();
                 return;
             }
@@ -230,6 +236,187 @@ impl App {
                 }
                 _ => {}
             },
+            Screen::ManualPartition => {
+                // Editing a mountpoint captures text input.
+                if self.manual_editing_mountpoint {
+                    match key.code {
+                        KeyCode::Char(c) => self.manual_mountpoint_input.push(c),
+                        KeyCode::Backspace => {
+                            self.manual_mountpoint_input.pop();
+                        }
+                        KeyCode::Enter => {
+                            if let Some(plan) = &mut self.plan {
+                                if let Some(p) =
+                                    plan.partitions.get_mut(self.manual_partition_index)
+                                {
+                                    let mp = self.manual_mountpoint_input.trim();
+                                    p.mount_point = if mp.is_empty() {
+                                        None
+                                    } else {
+                                        Some(mp.to_string())
+                                    };
+                                }
+                            }
+                            self.manual_editing_mountpoint = false;
+                        }
+                        _ => {}
+                    }
+                    return;
+                }
+                match key.code {
+                    KeyCode::Up => {
+                        self.manual_partition_index = self.manual_partition_index.saturating_sub(1)
+                    }
+                    KeyCode::Down => {
+                        if let Some(plan) = &self.plan {
+                            if self.manual_partition_index + 1 < plan.partitions.len() {
+                                self.manual_partition_index += 1;
+                            }
+                        }
+                    }
+                    KeyCode::Char(' ') => {
+                        if let Some(plan) = &mut self.plan {
+                            if let Some(p) = plan.partitions.get_mut(self.manual_partition_index) {
+                                p.format = !p.format;
+                            }
+                        }
+                    }
+                    // Cycle filesystem among safe data filesystems.
+                    KeyCode::Char('f') => {
+                        if let Some(plan) = &mut self.plan {
+                            if let Some(p) = plan.partitions.get_mut(self.manual_partition_index) {
+                                let cur = p.filesystem.clone().unwrap_or(Filesystem::Ext4);
+                                let next = match cur {
+                                    Filesystem::Ext4 => Filesystem::Btrfs,
+                                    Filesystem::Btrfs => Filesystem::Xfs,
+                                    Filesystem::Xfs => Filesystem::Vfat,
+                                    Filesystem::Vfat => Filesystem::Swap,
+                                    Filesystem::Swap => Filesystem::Ext4,
+                                    _ => Filesystem::Ext4,
+                                };
+                                p.filesystem = Some(next);
+                            }
+                        }
+                    }
+                    // Cycle purpose among common ones.
+                    KeyCode::Char('p') => {
+                        if let Some(plan) = &mut self.plan {
+                            if let Some(p) = plan.partitions.get_mut(self.manual_partition_index) {
+                                p.purpose = match p.purpose {
+                                    PartitionPurpose::Root => PartitionPurpose::Home,
+                                    PartitionPurpose::Home => PartitionPurpose::Swap,
+                                    PartitionPurpose::Swap => PartitionPurpose::Data,
+                                    PartitionPurpose::Data => PartitionPurpose::Boot,
+                                    PartitionPurpose::Boot => PartitionPurpose::EfiSystem,
+                                    PartitionPurpose::EfiSystem => PartitionPurpose::BiosBoot,
+                                    PartitionPurpose::BiosBoot => PartitionPurpose::Keep,
+                                    PartitionPurpose::Keep => PartitionPurpose::Root,
+                                };
+                            }
+                        }
+                    }
+                    // Edit mountpoint.
+                    KeyCode::Char('m') => {
+                        if let Some(plan) = &self.plan {
+                            if let Some(p) = plan.partitions.get(self.manual_partition_index) {
+                                self.manual_mountpoint_input =
+                                    p.mount_point.clone().unwrap_or_default();
+                            }
+                        }
+                        self.manual_editing_mountpoint = true;
+                    }
+                    // Adjust size by 1 MiB when it is a byte size.
+                    KeyCode::Char('+') | KeyCode::Char('=') => {
+                        if let Some(plan) = &mut self.plan {
+                            if let Some(p) = plan.partitions.get_mut(self.manual_partition_index) {
+                                if let SizeSpec::Bytes(b) = p.size {
+                                    p.size = SizeSpec::Bytes(b.saturating_add(1024 * 1024));
+                                }
+                            }
+                        }
+                    }
+                    KeyCode::Char('-') | KeyCode::Char('_') => {
+                        if let Some(plan) = &mut self.plan {
+                            if let Some(p) = plan.partitions.get_mut(self.manual_partition_index) {
+                                if let SizeSpec::Bytes(b) = p.size {
+                                    p.size = SizeSpec::Bytes(
+                                        b.saturating_sub(1024 * 1024).max(1024 * 1024),
+                                    );
+                                }
+                            }
+                        }
+                    }
+                    // Adjust start sector by 1 MiB (2048 sectors at 512B).
+                    KeyCode::Char('[') => {
+                        if let Some(plan) = &mut self.plan {
+                            if let Some(p) = plan.partitions.get_mut(self.manual_partition_index) {
+                                let cur = p.start_sector.unwrap_or(0);
+                                p.start_sector = Some(cur.saturating_sub(2048));
+                            }
+                        }
+                    }
+                    KeyCode::Char(']') => {
+                        if let Some(plan) = &mut self.plan {
+                            if let Some(p) = plan.partitions.get_mut(self.manual_partition_index) {
+                                let cur = p.start_sector.unwrap_or(0);
+                                p.start_sector = Some(cur + 2048);
+                            }
+                        }
+                    }
+                    // Add a new data partition (validation happens on Enter).
+                    KeyCode::Char('n') => {
+                        if let Some(plan) = &mut self.plan {
+                            plan.partitions.push(PartitionSpec {
+                                purpose: PartitionPurpose::Data,
+                                size: SizeSpec::RemainingSpace,
+                                filesystem: Some(Filesystem::Ext4),
+                                mount_point: Some("/mnt".to_string()),
+                                label: None,
+                                format: true,
+                                number: None,
+                                start_sector: None,
+                            });
+                            self.manual_partition_index = plan.partitions.len().saturating_sub(1);
+                        }
+                    }
+                    // Remove selected partition (validation on Enter).
+                    KeyCode::Char('x') => {
+                        if let Some(plan) = &mut self.plan {
+                            if !plan.partitions.is_empty() {
+                                let idx =
+                                    self.manual_partition_index.min(plan.partitions.len() - 1);
+                                plan.partitions.remove(idx);
+                                if self.manual_partition_index >= plan.partitions.len() {
+                                    self.manual_partition_index =
+                                        plan.partitions.len().saturating_sub(1);
+                                }
+                            }
+                        }
+                    }
+                    KeyCode::Enter => {
+                        if let Some(plan) = self.plan.clone() {
+                            match self.core.validate_plan(&plan) {
+                                Ok(()) => {
+                                    self.message = Some(self.tr(
+                                        "Kế hoạch phân vùng hợp lệ.",
+                                        "Partition plan is valid.",
+                                        "分区方案有效。",
+                                    ));
+                                    self.go_next();
+                                }
+                                Err(e) => {
+                                    self.message = Some(self.tr_owned(
+                                        format!("Kế hoạch không hợp lệ: {e}"),
+                                        format!("Invalid plan: {e}"),
+                                        format!("方案无效：{e}"),
+                                    ));
+                                }
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
             Screen::Encryption => match key.code {
                 KeyCode::Up => self.luks_row = self.luks_row.saturating_sub(1),
                 KeyCode::Down => {
@@ -1103,8 +1290,8 @@ mod tests {
         app.handle_key(KeyEvent::from(KeyCode::Enter));
         assert_eq!(
             app.screen,
-            Screen::Filesystem,
-            "Enter must leave the layout step"
+            Screen::ManualPartition,
+            "Enter must leave the layout step for the manual partition editor"
         );
 
         app.screen = Screen::Packages;

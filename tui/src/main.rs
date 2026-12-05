@@ -48,6 +48,8 @@ struct Args {
     aur_preflight: bool,
     plan_only: Option<PathBuf>,
     json: bool,
+    plan_file: Option<PathBuf>,
+    validate_plan: Option<PathBuf>,
 }
 
 /// Read a LUKS passphrase from the first line of a file.
@@ -102,6 +104,8 @@ fn parse_args_from(argv: Vec<String>) -> Result<Args, String> {
             "--aur-preflight" => a.aur_preflight = true,
             "--plan-only" => a.plan_only = args.next().map(PathBuf::from),
             "--json" => a.json = true,
+            "--plan-file" => a.plan_file = args.next().map(PathBuf::from),
+            "--validate-plan" => a.validate_plan = args.next().map(PathBuf::from),
             "-h" | "--help" => {
                 println!("{}", usage());
                 std::process::exit(0);
@@ -148,6 +152,10 @@ OPTIONS:
                                (no writes; prints the plan as text and JSON)
     --json                    Emit machine-readable JSON for --postcheck and
                                --aur-preflight
+    --plan-file <FILE>         Use a saved PartitionPlan (JSON) instead of the
+                               auto-layout planner (scripted installs only)
+    --validate-plan <FILE>      Validate a saved PartitionPlan (JSON) against
+                               the scanned disk and exit
 
     -h, --help                Show this help
     -V, --version             Show version and commit
@@ -261,6 +269,11 @@ fn main() {
         return;
     }
 
+    if let Some(path) = args.validate_plan.clone() {
+        cmd_validate_plan(&path, args.mock.clone());
+        return;
+    }
+
     // Diagnostics before the terminal check, because a user who wants to attach
     // a report to a bug report is very often not sitting at a console — they
     // are pasting into an issue tracker from another machine.
@@ -296,6 +309,26 @@ fn main() {
             },
             None => None,
         };
+        // An explicit plan file overrides the auto-layout planner. It is
+        // still validated against the disk identity and the safety gate, so a
+        // plan from another machine cannot be replayed silently.
+        let plan_override = match args.plan_file.as_ref() {
+            Some(path) => {
+                let text = std::fs::read_to_string(path)
+                    .map_err(|e| {
+                        eprintln!("cannot read plan file {}: {e}", path.display());
+                        std::process::exit(2);
+                    })
+                    .unwrap();
+                let plan: camarelol_core::storage::layout::PartitionPlan =
+                    serde_json::from_str(&text).unwrap_or_else(|e| {
+                        eprintln!("invalid plan file {}: {e}", path.display());
+                        std::process::exit(2);
+                    });
+                Some(plan)
+            }
+            None => None,
+        };
         match scripted::run_scripted(
             &cfg_path,
             args.mock.as_deref(),
@@ -303,6 +336,7 @@ fn main() {
             args.preview,
             passphrase.as_deref(),
             root_password.as_deref(),
+            plan_override,
         ) {
             Ok(report) => {
                 println!("{}", report.render());
@@ -350,12 +384,29 @@ fn cmd_postcheck(root: &std::path::Path, json: bool) {
     let mut results: Vec<(&str, &str, String)> = Vec::new();
 
     let required = [
-        ("zram_unit", root.join("usr/lib/systemd/system/systemd-zram-setup@.service")),
-        ("zram_wants", root.join("etc/systemd/system/multi-user.target.wants/systemd-zram-setup@zram0.service")),
-        ("zram_bin", root.join("usr/lib/systemd/system-generators/zram-generator")),
+        (
+            "zram_unit",
+            root.join("usr/lib/systemd/system/systemd-zram-setup@.service"),
+        ),
+        (
+            "zram_wants",
+            root.join(
+                "etc/systemd/system/multi-user.target.wants/systemd-zram-setup@zram0.service",
+            ),
+        ),
+        (
+            "zram_bin",
+            root.join("usr/lib/systemd/system-generators/zram-generator"),
+        ),
         ("zram_conf", root.join("etc/systemd/zram-generator.conf")),
-        ("sshd_unit", root.join("usr/lib/systemd/system/sshd.service")),
-        ("sshd_wants", root.join("etc/systemd/system/multi-user.target.wants/sshd.service")),
+        (
+            "sshd_unit",
+            root.join("usr/lib/systemd/system/sshd.service"),
+        ),
+        (
+            "sshd_wants",
+            root.join("etc/systemd/system/multi-user.target.wants/sshd.service"),
+        ),
         ("openssh", root.join("usr/bin/sshd")),
     ];
     for (name, path) in &required {
@@ -370,9 +421,17 @@ fn cmd_postcheck(root: &std::path::Path, json: bool) {
     let grub = root.join("boot/grub/grub.cfg");
     let sdboot = root.join("boot/loader/loader.conf");
     if grub.exists() || sdboot.exists() {
-        results.push(("bootloader", "PASS", format!("grub={}, sdboot={}", grub.exists(), sdboot.exists())));
+        results.push((
+            "bootloader",
+            "PASS",
+            format!("grub={}, sdboot={}", grub.exists(), sdboot.exists()),
+        ));
     } else {
-        results.push(("bootloader", "FAIL", "neither grub.cfg nor loader.conf found".to_string()));
+        results.push((
+            "bootloader",
+            "FAIL",
+            "neither grub.cfg nor loader.conf found".to_string(),
+        ));
     }
 
     // initramfs
@@ -384,7 +443,11 @@ fn cmd_postcheck(root: &std::path::Path, json: bool) {
     if initramfs_candidates.iter().any(|p| root.join(p).exists()) {
         results.push(("initramfs", "PASS", "present".to_string()));
     } else {
-        results.push(("initramfs", "FAIL", "no initramfs-linux*.img found".to_string()));
+        results.push((
+            "initramfs",
+            "FAIL",
+            "no initramfs-linux*.img found".to_string(),
+        ));
     }
 
     // crypttab: SKIP if missing/empty (unencrypted install)
@@ -413,7 +476,9 @@ fn cmd_postcheck(root: &std::path::Path, json: bool) {
     // greetd config optional
     let greetd = root.join("etc/greetd/config.toml");
     if greetd.exists() {
-        let ok = std::fs::read_to_string(&greetd).map(|s| s.contains("command")).unwrap_or(false);
+        let ok = std::fs::read_to_string(&greetd)
+            .map(|s| s.contains("command"))
+            .unwrap_or(false);
         if ok {
             results.push(("greetd_config", "PASS", greetd.display().to_string()));
         } else {
@@ -427,11 +492,12 @@ fn cmd_postcheck(root: &std::path::Path, json: bool) {
         // Emit a JSON array for tooling.
         let arr: Vec<serde_json::Value> = results
             .iter()
-            .map(|(n, st, d)| {
-                serde_json::json!({"name": n, "status": st, "detail": d})
-            })
+            .map(|(n, st, d)| serde_json::json!({"name": n, "status": st, "detail": d}))
             .collect();
-        println!("{}", serde_json::to_string_pretty(&arr).unwrap_or_else(|e| e.to_string()));
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&arr).unwrap_or_else(|e| e.to_string())
+        );
     } else {
         for (name, status, detail) in &results {
             println!("  {} {} — {}", status, name, detail);
@@ -454,11 +520,12 @@ fn cmd_aur_preflight(json: bool) {
     if json {
         let arr: Vec<serde_json::Value> = items
             .iter()
-            .map(|i| {
-                serde_json::json!({"name": i.name, "ok": i.ok, "detail": i.detail})
-            })
+            .map(|i| serde_json::json!({"name": i.name, "ok": i.ok, "detail": i.detail}))
             .collect();
-        println!("{}", serde_json::to_string_pretty(&arr).unwrap_or_else(|e| e.to_string()));
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&arr).unwrap_or_else(|e| e.to_string())
+        );
     } else {
         println!("AUR preflight:");
         for item in &items {
@@ -471,7 +538,10 @@ fn cmd_aur_preflight(json: bool) {
     }
     if items.iter().any(|i| !i.ok) {
         if !json {
-            println!("  {} prerequisite(s) missing", items.iter().filter(|i| !i.ok).count());
+            println!(
+                "  {} prerequisite(s) missing",
+                items.iter().filter(|i| !i.ok).count()
+            );
         }
         std::process::exit(1);
     }
@@ -479,7 +549,6 @@ fn cmd_aur_preflight(json: bool) {
         println!("  all AUR prerequisites present");
     }
 }
-
 
 /// Rust ignores SIGPIPE and turns it into a panic on the next write, so
 /// instead of stopping quietly like every other command-line tool.
@@ -569,6 +638,65 @@ fn cmd_plan_only(config_path: &std::path::Path, mock: Option<PathBuf>) {
         }
         Err(e) => eprintln!("could not serialise plan: {e}"),
     }
+}
+
+fn cmd_validate_plan(plan_path: &std::path::Path, mock: Option<PathBuf>) {
+    use camarelol_core::storage::layout::PartitionPlan;
+    use camarelol_core::storage::{scan_devices, scan_devices_from_survey};
+    let text = match std::fs::read_to_string(plan_path) {
+        Ok(t) => t,
+        Err(e) => {
+            eprintln!("cannot read plan file {}: {e}", plan_path.display());
+            std::process::exit(2);
+        }
+    };
+    let plan: PartitionPlan = match serde_json::from_str(&text) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("invalid plan JSON: {e}");
+            std::process::exit(2);
+        }
+    };
+    let devices = match mock {
+        Some(p) => match std::fs::read_to_string(&p) {
+            Ok(text) => match scan_devices_from_survey(&text) {
+                Ok(d) => d,
+                Err(e) => {
+                    eprintln!("error reading mock survey: {e}");
+                    std::process::exit(2);
+                }
+            },
+            Err(e) => {
+                eprintln!("cannot read mock survey: {e}");
+                std::process::exit(2);
+            }
+        },
+        None => match scan_devices() {
+            Ok(d) => d,
+            Err(e) => {
+                eprintln!("error scanning devices: {e}");
+                std::process::exit(2);
+            }
+        },
+    };
+    let device = match devices.iter().find(|d| d.identity() == plan.disk_identity) {
+        Some(d) => d.clone(),
+        None => {
+            eprintln!("target disk verification failed: no scanned device matches identity");
+            std::process::exit(2);
+        }
+    };
+    let core = camarelol_core::Core::with_devices(devices);
+    if let Err(e) = core.validate_plan(&plan) {
+        eprintln!("plan validation failed: {e}");
+        std::process::exit(2);
+    }
+    println!("plan valid");
+    println!("{}", plan.render());
+    println!(
+        "disk identity matches scanned device: {}",
+        device.identity()
+    );
 }
 
 fn cmd_scan(mock: Option<PathBuf>) -> Result<(), CamarelolError> {

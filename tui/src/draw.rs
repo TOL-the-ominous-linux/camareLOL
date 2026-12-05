@@ -97,6 +97,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
             Screen::Storage => draw_storage(f, app, body),
             Screen::DiskMode => draw_disk_mode(f, app, body),
             Screen::Layout => draw_layout(f, app, body),
+            Screen::ManualPartition => draw_manual_partition(f, app, body),
             Screen::Encryption => draw_encryption(f, app, body),
             Screen::Accounts => draw_accounts(f, app, body),
             Screen::Desktop => draw_desktop(f, app, body),
@@ -881,6 +882,42 @@ fn draw_packages(f: &mut Frame, app: &App, area: Rect) {
         " [{}] AUR packages — user-submitted build scripts, never built as root",
         if app.aur_enabled { "x" } else { " " }
     )))];
+    // AUR preflight on the packages screen itself, not only on `camarelol
+    // --aur-preflight`. A root/empty build user or a missing makepkg is the
+    // difference between a build and a refusal, and the user is deciding here.
+    if app.aur_enabled {
+        let items_preflight = camarelol_core::aur::preflight();
+        let failed: Vec<&str> = items_preflight
+            .iter()
+            .filter(|i| !i.ok)
+            .map(|i| i.name)
+            .collect();
+        let build_user_empty = app.aur_build_user.trim().is_empty();
+        let build_user_root = app.aur_build_user.trim() == "root";
+        let helper = camarelol_core::aur::detect_helper();
+        if build_user_empty || build_user_root {
+            items.push(ListItem::new(Line::from(Span::styled(
+                "   ⚠ AUR build account must be a non-root user",
+                Style::default().fg(BAD).add_modifier(Modifier::BOLD),
+            ))));
+        }
+        if !failed.is_empty() {
+            items.push(ListItem::new(Line::from(Span::styled(
+                format!("   ⚠ AUR preflight missing: {}", failed.join(", ")),
+                Style::default().fg(WARN),
+            ))));
+        }
+        match helper {
+            None => items.push(ListItem::new(Line::from(Span::styled(
+                "   · no AUR helper found; manual makepkg fallback will be used",
+                Style::default().fg(Color::DarkGray),
+            )))),
+            Some(h) => items.push(ListItem::new(Line::from(Span::styled(
+                format!("   · AUR helper: {}", h.as_str()),
+                Style::default().fg(GOOD),
+            )))),
+        }
+    }
     for entry in &rows {
         let on = if entry.source == camarelol_core::packages::PackageSource::Aur {
             app.aur_selected.iter().any(|p| p == entry.name)
@@ -952,12 +989,97 @@ fn draw_packages(f: &mut Frame, app: &App, area: Rect) {
     f.render_widget(builder, chunks[3]);
 }
 
+fn draw_manual_partition(f: &mut Frame, app: &App, area: Rect) {
+    let mut lines: Vec<Line> = Vec::new();
+    if let Some(plan) = &app.plan {
+        lines.push(Line::from(format!(
+            " Disk: {}  Table: {}  Risk: {}",
+            plan.disk_path,
+            plan.table_type,
+            plan.disk_risk.as_str()
+        )));
+        lines.push(Line::from(""));
+        lines.push(Line::from(vec![Span::styled(
+            " Manual partition editor — partitions (not persisted until review)",
+            Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+        )]));
+        lines.push(Line::from(format!(
+            " {:<24} {:<8} {:<10} {:<12} {}",
+            "PURPOSE", "FS", "SIZE", "MOUNTPOINT", "ACTION"
+        )));
+        for (i, p) in plan.partitions.iter().enumerate() {
+            let selected = i
+                == app
+                    .manual_partition_index
+                    .min(plan.partitions.len().saturating_sub(1));
+            let prefix = if selected { "▸" } else { " " };
+            let line = Line::from(format!(
+                "{} {:<24} {:<8} {:<10} {:<12} {}",
+                prefix,
+                p.purpose.as_str(),
+                p.filesystem.as_ref().map(|f| f.as_str()).unwrap_or("—"),
+                p.size.display(),
+                p.mount_point.clone().unwrap_or_else(|| "—".into()),
+                if p.format { "format" } else { "keep" }
+            ));
+            let line = if selected {
+                line.style(selected_row())
+            } else {
+                line
+            };
+            lines.push(line);
+        }
+        lines.push(Line::from(""));
+        if app.manual_editing_mountpoint {
+            lines.push(Line::from(vec![
+                Span::styled(" Mountpoint: ", Style::default().fg(WARN)),
+                Span::styled(
+                    app.manual_mountpoint_input.clone(),
+                    Style::default().fg(Color::Black).bg(Color::White),
+                ),
+                Span::raw("  (Enter set, Esc cancel)"),
+            ]));
+        }
+        lines.push(Line::from(app.tr(
+            " ↑↓ chọn · Space format · f fs · p purpose · m mountpoint · +/- size · [/] start · n thêm · x xoá · Enter kiểm",
+            " ↑↓ select · Space format · f fs · p purpose · m mountpoint · +/- size · [/] start · n add · x remove · Enter validate",
+            " ↑↓ 选择 · Space 格式化 · f fs · p 用途 · m 挂载点 · +/- 大小 · [/] 起点 · n 添加 · x 删除 · Enter 验证",
+        )));
+    } else {
+        lines.push(Line::from(" No plan yet — open the layout step first."));
+    }
+    let p = Paragraph::new(lines)
+        .block(screen_block(app.tr(
+            "Sửa phân vùng thủ công",
+            "Manual partition editor",
+            "手动分区编辑器",
+        )))
+        .wrap(Wrap { trim: false });
+    f.render_widget(p, area);
+}
+
 fn draw_review(f: &mut Frame, app: &mut App, area: Rect) {
     let mut lines: Vec<Line> = Vec::new();
     if let Some(plan) = &app.plan {
         for l in plan.render().lines() {
             lines.push(Line::from(format!(" {l}")));
         }
+        lines.push(Line::from(""));
+        // Risk is the single most important fact on this screen: it decides
+        // which confirmation phrase the user has to type, and it is the thing
+        // a skim-reader is most likely to miss.
+        let (risk_color, risk_label) = match plan.disk_risk.as_str() {
+            "High" => (BAD, "HIGH — disk will be erased"),
+            "Medium" => (WARN, "MEDIUM"),
+            _ => (GOOD, "LOW"),
+        };
+        lines.push(Line::from(vec![
+            Span::raw(" Risk level: "),
+            Span::styled(
+                risk_label,
+                Style::default().fg(risk_color).add_modifier(Modifier::BOLD),
+            ),
+        ]));
         lines.push(Line::from(""));
         lines.push(Line::from(vec![Span::styled(
             " Destructive operations:",
@@ -979,6 +1101,38 @@ fn draw_review(f: &mut Frame, app: &mut App, area: Rect) {
         } else {
             app.tr(" Mã hoá: không.", " Encryption: off.", " 加密：未启用。")
         }));
+        lines.push(Line::from(""));
+        // AUR is the one optional feature whose misconfiguration (a root build
+        // user, or a selection with no builder) is catastrophic rather than
+        // merely disappointing. Surface it on the review screen, not only on
+        // the packages screen.
+        let aur_summary = if app.aur_enabled {
+            if app.aur_build_user.trim().is_empty() {
+                app.tr(
+                    " AUR: đang bật, nhưng CHƯA có tài khoản dựng — cài sẽ bị từ chối.",
+                    " AUR: enabled, but no build account set — the install will refuse.",
+                    " AUR：已启用，但未设置构建账户 — 安装将被拒绝。",
+                )
+            } else {
+                format!(
+                    " AUR: {} package(s) selected; build user: {}",
+                    app.aur_selected.len(),
+                    app.aur_build_user
+                )
+            }
+        } else {
+            app.tr(" AUR: tắt.", " AUR: disabled.", " AUR：未启用。")
+                .to_string()
+        };
+        let aur_color = if app.aur_enabled && app.aur_build_user.trim().is_empty() {
+            BAD
+        } else {
+            Color::DarkGray
+        };
+        lines.push(Line::from(Span::styled(
+            aur_summary,
+            Style::default().fg(aur_color),
+        )));
         lines.push(Line::from(""));
         if app.preview {
             // Asking for the phrase in a preview would be theatre: there is
