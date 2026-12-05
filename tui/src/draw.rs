@@ -906,17 +906,15 @@ fn draw_packages(f: &mut Frame, app: &App, area: Rect) {
                 Style::default().fg(WARN),
             ))));
         }
-        if helper.is_none() {
-            items.push(ListItem::new(Line::from(Span::styled(
+        match helper {
+            None => items.push(ListItem::new(Line::from(Span::styled(
                 "   · no AUR helper found; manual makepkg fallback will be used",
                 Style::default().fg(Color::DarkGray),
-            ))));
-        } else {
-            let name = helper.unwrap().as_str();
-            items.push(ListItem::new(Line::from(Span::styled(
-                format!("   · AUR helper: {name}"),
+            )))),
+            Some(h) => items.push(ListItem::new(Line::from(Span::styled(
+                format!("   · AUR helper: {}", h.as_str()),
                 Style::default().fg(GOOD),
-            ))));
+            )))),
         }
     }
     for entry in &rows {
