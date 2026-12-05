@@ -35,7 +35,7 @@ source=("https://github.com/TOL-the-ominous-linux/camareLOL/releases/download/v$
 # Không phải SKIP. Đây là dự án kiểm tra sha256 của chính nó trước khi cài bất
 # cứ thứ gì; để ngoại trừ nó ở đây thì việc kiểm tra đó chỉ còn đúng khi người
 # dùng tự làm, và im lặng sai khi không.
-sha256sums=('54a5c3fc94db60159bf6f48c83bcbb156a0108e2840ab1e05f7c00a6c821bbab')
+sha256sums=('7fc677b813354791f732d275c2597e935d112fea43ab89b40d0c22348f5472ed')
 
 _pkgdir() {
     # The release tarball is created from the repository root, so the directory
