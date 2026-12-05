@@ -1075,7 +1075,10 @@ fn draw_review(f: &mut Frame, app: &mut App, area: Rect) {
         };
         lines.push(Line::from(vec![
             Span::raw(" Risk level: "),
-            Span::styled(risk_label, Style::default().fg(risk_color).add_modifier(Modifier::BOLD)),
+            Span::styled(
+                risk_label,
+                Style::default().fg(risk_color).add_modifier(Modifier::BOLD),
+            ),
         ]));
         lines.push(Line::from(""));
         lines.push(Line::from(vec![Span::styled(
@@ -1118,19 +1121,18 @@ fn draw_review(f: &mut Frame, app: &mut App, area: Rect) {
                 )
             }
         } else {
-            app.tr(
-                " AUR: tắt.",
-                " AUR: disabled.",
-                " AUR：未启用。",
-            )
-            .to_string()
+            app.tr(" AUR: tắt.", " AUR: disabled.", " AUR：未启用。")
+                .to_string()
         };
         let aur_color = if app.aur_enabled && app.aur_build_user.trim().is_empty() {
             BAD
         } else {
             Color::DarkGray
         };
-        lines.push(Line::from(Span::styled(aur_summary, Style::default().fg(aur_color))));
+        lines.push(Line::from(Span::styled(
+            aur_summary,
+            Style::default().fg(aur_color),
+        )));
         lines.push(Line::from(""));
         if app.preview {
             // Asking for the phrase in a preview would be theatre: there is
