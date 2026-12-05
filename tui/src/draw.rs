@@ -881,6 +881,44 @@ fn draw_packages(f: &mut Frame, app: &App, area: Rect) {
         " [{}] AUR packages — user-submitted build scripts, never built as root",
         if app.aur_enabled { "x" } else { " " }
     )))];
+    // AUR preflight on the packages screen itself, not only on `camarelol
+    // --aur-preflight`. A root/empty build user or a missing makepkg is the
+    // difference between a build and a refusal, and the user is deciding here.
+    if app.aur_enabled {
+        let items_preflight = camarelol_core::aur::preflight();
+        let failed: Vec<&str> = items_preflight
+            .iter()
+            .filter(|i| !i.ok)
+            .map(|i| i.name)
+            .collect();
+        let build_user_empty = app.aur_build_user.trim().is_empty();
+        let build_user_root = app.aur_build_user.trim() == "root";
+        let helper = camarelol_core::aur::detect_helper();
+        if build_user_empty || build_user_root {
+            items.push(ListItem::new(Line::from(Span::styled(
+                "   ⚠ AUR build account must be a non-root user",
+                Style::default().fg(BAD).add_modifier(Modifier::BOLD),
+            ))));
+        }
+        if !failed.is_empty() {
+            items.push(ListItem::new(Line::from(Span::styled(
+                format!("   ⚠ AUR preflight missing: {}", failed.join(", ")),
+                Style::default().fg(WARN),
+            ))));
+        }
+        if helper.is_none() {
+            items.push(ListItem::new(Line::from(Span::styled(
+                "   · no AUR helper found; manual makepkg fallback will be used",
+                Style::default().fg(Color::DarkGray),
+            ))));
+        } else {
+            let name = helper.unwrap().as_str();
+            items.push(ListItem::new(Line::from(Span::styled(
+                format!("   · AUR helper: {name}"),
+                Style::default().fg(GOOD),
+            ))));
+        }
+    }
     for entry in &rows {
         let on = if entry.source == camarelol_core::packages::PackageSource::Aur {
             app.aur_selected.iter().any(|p| p == entry.name)
