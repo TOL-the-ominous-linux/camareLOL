@@ -491,7 +491,11 @@ pub fn preflight() -> Vec<AurPreflightItem> {
         Ok(o) if o.status.success() => AurPreflightItem {
             name: "makepkg",
             ok: true,
-            detail: String::from_utf8_lossy(&o.stdout).lines().next().unwrap_or("present").to_string(),
+            detail: String::from_utf8_lossy(&o.stdout)
+                .lines()
+                .next()
+                .unwrap_or("present")
+                .to_string(),
         },
         _ => AurPreflightItem {
             name: "makepkg",
@@ -516,14 +520,19 @@ pub fn preflight() -> Vec<AurPreflightItem> {
     });
 
     // A way to drop privileges when the installer runs as root.
-    let runuser = std::process::Command::new("runuser").arg("--version").output();
+    let runuser = std::process::Command::new("runuser")
+        .arg("--version")
+        .output();
     let sudo = std::process::Command::new("sudo").arg("--version").output();
     let (ok, detail) = if runuser.map(|o| o.status.success()).unwrap_or(false) {
         (true, "runuser available".to_string())
     } else if sudo.map(|o| o.status.success()).unwrap_or(false) {
         (true, "sudo available".to_string())
     } else {
-        (false, "neither runuser nor sudo found (install util-linux)".to_string())
+        (
+            false,
+            "neither runuser nor sudo found (install util-linux)".to_string(),
+        )
     };
     out.push(AurPreflightItem {
         name: "privilege_drop",
@@ -994,7 +1003,6 @@ mod tests {
         }
     }
 }
-
 
 #[cfg(test)]
 mod preflight_tests {

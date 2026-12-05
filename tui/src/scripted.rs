@@ -9,8 +9,8 @@ use camarelol_core::install::execute::{InstallReport, RealSystemRunner};
 use camarelol_core::install::{run_install, Outcome, ProgressEvent, ProgressSink};
 use camarelol_core::logging::Logger;
 use camarelol_core::safety::{required_phrase, SafetyGate};
-use camarelol_core::storage::{scan_devices, scan_devices_from_survey};
 use camarelol_core::storage::layout::PartitionPlan;
+use camarelol_core::storage::{scan_devices, scan_devices_from_survey};
 use std::path::Path;
 
 struct TextSink;

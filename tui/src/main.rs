@@ -47,8 +47,8 @@ struct Args {
     postcheck_root: Option<PathBuf>,
     aur_preflight: bool,
     plan_only: Option<PathBuf>,
-    json: bool,
     plan_file: Option<PathBuf>,
+    validate_plan: Option<PathBuf>,
 }
 
 /// Read a LUKS passphrase from the first line of a file.
@@ -102,8 +102,8 @@ fn parse_args_from(argv: Vec<String>) -> Result<Args, String> {
             "--postcheck-root" => a.postcheck_root = args.next().map(PathBuf::from),
             "--aur-preflight" => a.aur_preflight = true,
             "--plan-only" => a.plan_only = args.next().map(PathBuf::from),
-            "--json" => a.json = true,
             "--plan-file" => a.plan_file = args.next().map(PathBuf::from),
+            "--validate-plan" => a.validate_plan = args.next().map(PathBuf::from),
             "-h" | "--help" => {
                 println!("{}", usage());
                 std::process::exit(0);
@@ -150,6 +150,8 @@ OPTIONS:
                                (no writes; prints the plan as text and JSON)
     --plan-file <FILE>         Use a saved PartitionPlan (JSON) instead of the
                                auto-layout planner (scripted installs only)
+    --validate-plan <FILE>      Validate a saved PartitionPlan (JSON) against
+                               the scanned disk and exit
 
     -h, --help                Show this help
     -V, --version             Show version and commit
@@ -249,7 +251,7 @@ fn main() {
             .postcheck_root
             .clone()
             .unwrap_or_else(|| PathBuf::from("/"));
-        cmd_postcheck(&root, args.json);
+        cmd_postcheck(&root);
         return;
     }
 
@@ -260,6 +262,11 @@ fn main() {
 
     if let Some(path) = args.plan_only.clone() {
         cmd_plan_only(&path, args.mock.clone());
+        return;
+    }
+
+    if let Some(path) = args.validate_plan.clone() {
+        cmd_validate_plan(&path, args.mock.clone());
         return;
     }
 
@@ -303,10 +310,12 @@ fn main() {
         // plan from another machine cannot be replayed silently.
         let plan_override = match args.plan_file.as_ref() {
             Some(path) => {
-                let text = std::fs::read_to_string(path).map_err(|e| {
-                    eprintln!("cannot read plan file {}: {e}", path.display());
-                    std::process::exit(2);
-                }).unwrap();
+                let text = std::fs::read_to_string(path)
+                    .map_err(|e| {
+                        eprintln!("cannot read plan file {}: {e}", path.display());
+                        std::process::exit(2);
+                    })
+                    .unwrap();
                 let plan: camarelol_core::storage::layout::PartitionPlan =
                     serde_json::from_str(&text).unwrap_or_else(|e| {
                         eprintln!("invalid plan file {}: {e}", path.display());
@@ -366,7 +375,7 @@ fn main() {
 /// Verify an installed system: check that the features the installer promised
 /// are actually on disk. Each check is a direct file existence test — the same
 /// markers the VM acceptance harness uses in its step 6.
-fn cmd_postcheck(root: &std::path::Path, json: bool) {
+fn cmd_postcheck(root: &std::path::Path) {
     // Required checks: these are the things camareLOL promises to have put on
     // disk when the corresponding option was chosen. A failure here means the
     // install lied, which is the one thing postcheck exists to catch.
@@ -444,7 +453,10 @@ fn cmd_postcheck(root: &std::path::Path, json: bool) {
         } else if content.contains("cryptroot") {
             println!("  PASS crypttab");
         } else {
-            println!("  FAIL crypttab — content check failed: {}", crypttab.display());
+            println!(
+                "  FAIL crypttab — content check failed: {}",
+                crypttab.display()
+            );
             optional_failed += 1;
         }
     } else {
@@ -468,7 +480,10 @@ fn cmd_postcheck(root: &std::path::Path, json: bool) {
         if ok {
             println!("  PASS greetd_config");
         } else {
-            println!("  FAIL greetd_config — content check failed: {}", greetd.display());
+            println!(
+                "  FAIL greetd_config — content check failed: {}",
+                greetd.display()
+            );
             optional_failed += 1;
         }
     } else {
@@ -593,6 +608,65 @@ fn cmd_plan_only(config_path: &std::path::Path, mock: Option<PathBuf>) {
         }
         Err(e) => eprintln!("could not serialise plan: {e}"),
     }
+}
+
+fn cmd_validate_plan(plan_path: &std::path::Path, mock: Option<PathBuf>) {
+    use camarelol_core::storage::layout::PartitionPlan;
+    use camarelol_core::storage::{scan_devices, scan_devices_from_survey};
+    let text = match std::fs::read_to_string(plan_path) {
+        Ok(t) => t,
+        Err(e) => {
+            eprintln!("cannot read plan file {}: {e}", plan_path.display());
+            std::process::exit(2);
+        }
+    };
+    let plan: PartitionPlan = match serde_json::from_str(&text) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("invalid plan JSON: {e}");
+            std::process::exit(2);
+        }
+    };
+    let devices = match mock {
+        Some(p) => match std::fs::read_to_string(&p) {
+            Ok(text) => match scan_devices_from_survey(&text) {
+                Ok(d) => d,
+                Err(e) => {
+                    eprintln!("error reading mock survey: {e}");
+                    std::process::exit(2);
+                }
+            },
+            Err(e) => {
+                eprintln!("cannot read mock survey: {e}");
+                std::process::exit(2);
+            }
+        },
+        None => match scan_devices() {
+            Ok(d) => d,
+            Err(e) => {
+                eprintln!("error scanning devices: {e}");
+                std::process::exit(2);
+            }
+        },
+    };
+    let device = match devices.iter().find(|d| d.identity() == plan.disk_identity) {
+        Some(d) => d.clone(),
+        None => {
+            eprintln!("target disk verification failed: no scanned device matches identity");
+            std::process::exit(2);
+        }
+    };
+    let core = camarelol_core::Core::with_devices(devices);
+    if let Err(e) = core.validate_plan(&plan) {
+        eprintln!("plan validation failed: {e}");
+        std::process::exit(2);
+    }
+    println!("plan valid");
+    println!("{}", plan.render());
+    println!(
+        "disk identity matches scanned device: {}",
+        device.identity()
+    );
 }
 
 fn cmd_scan(mock: Option<PathBuf>) -> Result<(), CamarelolError> {
